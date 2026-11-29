@@ -1,0 +1,15 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app ./app
+COPY seed.py run.py ./
+# Run as an unprivileged user; data and blob storage live on separate volumes.
+RUN useradd --uid 10001 --create-home sdms && mkdir -p /data /secure_storage \
+    && chown sdms:sdms /data /secure_storage && chmod 700 /data /secure_storage
+USER sdms
+ENV SDMS_DATA_DIR=/data SDMS_STORAGE_DIR=/secure_storage SDMS_ENV_FILE=/data/.env-unused
+EXPOSE 5000
+# One worker process (the audit-chain append lock is per-process), many threads.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "8", "run:app"]

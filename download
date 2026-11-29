@@ -1,0 +1,9 @@
+.env
+backend/.env
+backend/data/
+tests/.testdata/
+tests/.server.log
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.pyc

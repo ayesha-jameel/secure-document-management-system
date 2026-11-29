@@ -1,0 +1,19 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      SDMS_ENV: production
+      SDMS_JWT_SECRET: ${SDMS_JWT_SECRET:?run scripts/gen_env.py > .env first}
+      SDMS_AUDIT_HMAC_KEY: ${SDMS_AUDIT_HMAC_KEY:?run scripts/gen_env.py > .env first}
+      SDMS_COOKIE_SECURE: "true"   # browsers treat http://localhost as a secure context
+    volumes:
+      - sdms_db:/data                # metadata DB + audit anchor
+      - sdms_blobs:/secure_storage   # ciphertext only - separate volume
+    expose: ["5000"]                 # NOT published to the host: only nginx can reach it
+  frontend:
+    build: ./frontend
+    ports: ["8080:8080"]
+    depends_on: [backend]
+volumes:
+  sdms_db:
+  sdms_blobs:

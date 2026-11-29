@@ -1,0 +1,24 @@
+flowchart LR
+  subgraph Z0["Untrusted zone: Internet / user device"]
+    U["Browser<br/>React SPA<br/>(HttpOnly cookies, CSRF header,<br/>client-side SHA-256 check)"]
+    A["Attacker<br/>(eve, forged requests)"]
+  end
+  subgraph Z1["DMZ - trust boundary TB1 (TLS in production)"]
+    N["nginx reverse proxy<br/>static SPA + /api proxy<br/>CSP, X-Frame-Options"]
+  end
+  subgraph Z2["Application zone - TB2"]
+    API["Flask API<br/>auth.py: JWT+session+CSRF<br/>acl.py: authorize() every request<br/>crypto_service.py<br/>audit.py"]
+  end
+  subgraph Z3["Data zone - TB3 (separate volumes)"]
+    DB[("SQLite metadata DB<br/>users, sessions, ACL,<br/>wrapped DEKs, encrypted metadata,<br/>hash-chained audit_log")]
+    FS[("secure_storage/<br/>UUID.bin ciphertext only")]
+    AN["audit_anchor.json<br/>HMAC-sealed chain head"]
+  end
+  S["Secrets (.env / env vars)<br/>JWT key, audit HMAC key"]
+  U -- "HTTPS + cookies" --> N
+  A -. "blocked: 401/403/404" .-> N
+  N -- "/api/*" --> API
+  API -- "SQL (parameterised)" --> DB
+  API -- "write/read ciphertext" --> FS
+  API -- "append-only + anchor" --> AN
+  S -. "loaded at start" .-> API

@@ -1,0 +1,686 @@
+{
+  "generated_at": "2026-11-29T10:59:02+00:00",
+  "base_url": "http://127.0.0.1:5055",
+  "scenarios": [
+    {
+      "number": 1,
+      "title": "Unauthorized document access",
+      "threat": "Authenticated user (eve) with no grant tries to read/download/share a document; anonymous and forged-token requests are also attempted.",
+      "asset": "Confidentiality of Alice_Private_Notes.txt (owner: alice, shared with nobody)",
+      "steps": [
+        {
+          "step": "eve -> metadata of alice's private document",
+          "expected": "HTTP 404 (no existence oracle)",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download of alice's private document",
+          "expected": "HTTP 404 (no existence oracle)",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> verify of alice's private document",
+          "expected": "HTTP 404 (no existence oracle)",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> list shares of alice's private document",
+          "expected": "HTTP 404 (no existence oracle)",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve tries to share alice's document with herself",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "anonymous request (no cookies)",
+          "expected": "HTTP 401",
+          "actual": "HTTP 401 \"Authentication required\"",
+          "result": "PASS"
+        },
+        {
+          "step": "forged JWT with alg=none impersonating alice",
+          "expected": "HTTP 401",
+          "actual": "HTTP 401 \"Invalid token\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve edits her JWT payload (sub=alice) keeping old signature",
+          "expected": "HTTP 401 (HMAC fails)",
+          "actual": "HTTP 401 \"Invalid token\"",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "target document id (attacker learned it out-of-band, e.g. shoulder-surfing)",
+          "lines": [
+            "763ffc38-2da2-48c5-b420-1395c5f07b12"
+          ]
+        },
+        {
+          "label": "audit log (latest access_denied / token_invalid events)",
+          "lines": [
+            "#19 eve access_denied denied target=763ffc38.. {\"attempted\":\"share\",\"reason\":\"no_acl_entry\"}",
+            "#18 eve access_denied denied target=763ffc38.. {\"attempted\":\"list_shares\",\"reason\":\"no_acl_entry\"}",
+            "#17 eve access_denied denied target=763ffc38.. {\"attempted\":\"verify\",\"reason\":\"no_acl_entry\"}",
+            "#16 eve access_denied denied target=763ffc38.. {\"attempted\":\"download\",\"reason\":\"no_acl_entry\"}",
+            "#21 None token_invalid denied target=None.. {\"path\":\"/api/documents/763ffc38-2da2-48c5-b420-1395c5f07b12\",\"reason\":\"InvalidSignatureError\"}",
+            "#20 None token_invalid denied target=None.. {\"path\":\"/api/documents/763ffc38-2da2-48c5-b420-1395c5f07b12\",\"reason\":\"InvalidAlgorithmError\"}"
+          ]
+        }
+      ],
+      "limitations": [
+        "A user who is legitimately granted access can still leak content out-of-band (screenshots, retyping). Access control cannot prevent authorised disclosure; mitigated only by audit, watermarking and policy."
+      ],
+      "passed": true
+    },
+    {
+      "number": 2,
+      "title": "Identifier manipulation (IDOR)",
+      "threat": "User changes the document identifier in API requests (guessing, incrementing, injection, path traversal) to reach another user's document.",
+      "asset": "All documents not shared with the requester",
+      "steps": [
+        {
+          "step": "eve uploads her own document (control)",
+          "expected": "HTTP 201",
+          "actual": "HTTP 201 {\"document\": {\"ciphertext_sha256\": \"1eec20c189209e9ed377b290bd53ab26ec0e7d086c88ce7b91d04277a9649208\", \"cipher",
+          "result": "PASS"
+        },
+        {
+          "step": "eve reads HER OWN document (control)",
+          "expected": "HTTP 200",
+          "actual": "HTTP 200 {\"document\": {\"ciphertext_sha256\": \"1eec20c189209e9ed377b290bd53ab26ec0e7d086c88ce7b91d04277a9649208\", \"cipher",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with real id of alice's private doc swapped in",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with eve's own id +1 (sequential guess)",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with random UUIDv4",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with integer id '1'",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with SQL injection ' OR '1'='1",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with path traversal ../../etc/passwd",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "eve -> download with upper-cased real id",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "responses for existing vs non-existing ids are indistinguishable",
+          "expected": "identical error body",
+          "actual": "1 distinct body/bodies",
+          "result": "PASS"
+        },
+        {
+          "step": "bob (has OTHER shares from alice) swaps in id of an unshared alice doc",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "ID space",
+          "lines": [
+            "document ids are UUIDv4: 122 random bits -> P(guess) ~ 2^-122",
+            "example: 763ffc38-2da2-48c5-b420-1395c5f07b12"
+          ]
+        },
+        {
+          "label": "audit log",
+          "lines": [
+            "#30 bob access_denied denied target=763ffc38.. {\"attempted\":\"read\",\"reason\":\"no_acl_entry\"}",
+            "#29 eve access_denied denied target=763FFC38.. {\"attempted\":\"download\",\"reason\":\"no_such_document\"}",
+            "#28 eve access_denied denied target=' OR '1'.. {\"attempted\":\"download\",\"reason\":\"malformed_id\"}",
+            "#27 eve access_denied denied target=1.. {\"attempted\":\"download\",\"reason\":\"malformed_id\"}",
+            "#26 eve access_denied denied target=a53584c9.. {\"attempted\":\"download\",\"reason\":\"no_such_document\"}"
+          ]
+        }
+      ],
+      "limitations": [
+        "UUIDs are not secrets - if an id leaks (logs, screenshots) the ACL check is the real control. Unguessable ids only reduce enumeration; they are defence in depth."
+      ],
+      "passed": true
+    },
+    {
+      "number": 3,
+      "title": "Storage exposure",
+      "threat": "Attacker obtains a copy of the blob storage directory and the SQLite database file (stolen backup, misconfigured volume, compromised host account).",
+      "asset": "Document contents, filenames, keys",
+      "steps": [
+        {
+          "step": "grep blobs for known plaintext / filenames",
+          "expected": "0 matches",
+          "actual": "0 matches",
+          "result": "PASS"
+        },
+        {
+          "step": "blob filenames reveal nothing (random UUID.bin)",
+          "expected": "UUIDv4 names only",
+          "actual": "5 blobs, all UUID names=True",
+          "result": "PASS"
+        },
+        {
+          "step": "grep raw database file (+WAL) for plaintext/filenames",
+          "expected": "0 matches",
+          "actual": "0 matches []",
+          "result": "PASS"
+        },
+        {
+          "step": "offline dictionary attack on alice's wrapped private key (4 wrong guesses)",
+          "expected": "all guesses rejected by AES-GCM",
+          "actual": "cracked=False, 140 ms/guess",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "ls secure_storage/ (first 4)",
+          "lines": [
+            "0a5a4ab6-058e-48df-9374-392397c889c8.bin  78 bytes",
+            "1008a75b-a2b8-468b-8a19-0355c62a6b05.bin  134 bytes",
+            "26701750-1f73-4d0c-8f94-9b7a48ed937b.bin  95 bytes",
+            "9c89d6e0-bc62-4be3-9c4d-3959b9ca6f82.bin  87 bytes"
+          ]
+        },
+        {
+          "label": "hexdump of a blob (first 48 bytes)",
+          "lines": [
+            "69 f6 51 77 3f 19 b0 90 3e b2 30 d1 3e b0 10 61",
+            "81 29 45 67 4d 97 eb 71 9e 13 ea 18 59 26 f5 bc",
+            "ad c9 e0 08 52 fe 5f dd 99 42 27 d1 f5 62 4e 31"
+          ]
+        },
+        {
+          "label": "byte entropy of blobs (bits/byte; ~8 = random, small files score lower)",
+          "lines": [
+            "0a5a4ab6..: 6.11",
+            "1008a75b..: 6.60",
+            "26701750..: 6.26",
+            "9c89d6e0..: 6.16"
+          ]
+        },
+        {
+          "label": "what a DB thief sees for alice",
+          "lines": [
+            "password_hash = $argon2id$v=19$m=65536,t=3,p=4$qIwiX+nooPv/5ReYUHBoqg$sqipBb...",
+            "enc_private_key = d0f5fafeb6353f429a7d89890e704979bc1f83c40ef0ff55... (1810 bytes, AES-GCM)",
+            "wrapped_dek  = 201cef8040546316402e9bac11992a4a550fd8c336ae8002... (RSA-OAEP, 384 bytes)"
+          ]
+        },
+        {
+          "label": "attacker cost estimate",
+          "lines": [
+            "Argon2id cost on this machine: ~140 ms and 64 MiB per guess",
+            "10^8-word dictionary => ~0.4 CPU-years (single core)"
+          ]
+        }
+      ],
+      "limitations": [
+        "Metadata that IS exposed: number of documents, ciphertext sizes (plaintext size + 28 bytes), timestamps, owner/ACL graph, usernames, audit log. Weak user passwords remain the weakest link: Argon2id only slows guessing. Mitigation: password policy/breached-password check, padding blobs to size buckets, encrypting the SQLite file itself (SQLCipher) and storing KEK material in an HSM/KMS."
+      ],
+      "passed": true
+    },
+    {
+      "number": 4,
+      "title": "Out-of-band document modification",
+      "threat": "Attacker with write access to storage (and optionally the DB) modifies a stored document outside the application workflow.",
+      "asset": "Integrity of Q4_Financial_Report.txt",
+      "steps": [
+        {
+          "step": "4a bob downloads tampered document",
+          "expected": "HTTP 409, content NOT served",
+          "actual": "HTTP 409 \"Integrity check failed - the stored document has been modified or corrupted and will not be served.\"",
+          "result": "PASS"
+        },
+        {
+          "step": "4a owner runs integrity verification",
+          "expected": "ciphertext_sha256_ok=false, aead_tag_ok=false",
+          "actual": "{\"aead_tag_ok\": false, \"blob_present\": true, \"ciphertext_sha256_ok\": false, \"plaintext_sha256_ok\": null}",
+          "result": "PASS"
+        },
+        {
+          "step": "4a admin keyless storage scan (cannot decrypt, can detect)",
+          "expected": "status TAMPERED",
+          "actual": "[{\"document_id\": \"b103d9cf-9977-40d9-b8d7-8a6fb42ec963\", \"status\": \"TAMPERED\"}]",
+          "result": "PASS"
+        },
+        {
+          "step": "4b attacker also rewrites ciphertext_sha256 in DB to match",
+          "expected": "hash ok BUT aead_tag_ok=false",
+          "actual": "{\"aead_tag_ok\": false, \"blob_present\": true, \"ciphertext_sha256_ok\": true, \"plaintext_sha256_ok\": null}",
+          "result": "PASS"
+        },
+        {
+          "step": "4b download still refused",
+          "expected": "HTTP 409",
+          "actual": "HTTP 409 \"Integrity check failed - the stored document has been modified or corrupted and will not be served.\"",
+          "result": "PASS"
+        },
+        {
+          "step": "4c attacker substitutes a validly-formed blob encrypted under their own key",
+          "expected": "HTTP 409 (cannot forge GCM tag without the DEK)",
+          "actual": "HTTP 409 \"Integrity check failed - the stored document has been modified or corrupted and will not be served.\"",
+          "result": "PASS"
+        },
+        {
+          "step": "restore original blob -> document readable again",
+          "expected": "HTTP 200",
+          "actual": "HTTP 200 (content served, SHA-256 header=8c2e80d4aabd3b92...)",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "4a attacker flips 1 bit at offset 40",
+          "lines": [
+            "before: 7c e3 eb d2 fe 37 14 e0",
+            "after : 7c e3 eb d2 ff 37 14 e0"
+          ]
+        },
+        {
+          "label": "audit log",
+          "lines": [
+            "#36 bob integrity_violation failure target=b103d9cf.. {\"aead_tag_ok\":false,\"blob_present\":true,\"ciphertext_sha256_ok\":true,\"plaintext_sha256_ok\":null}",
+            "#35 bob integrity_violation failure target=b103d9cf.. {\"aead_tag_ok\":false,\"blob_present\":true,\"ciphertext_sha256_ok\":true,\"plaintext_sha256_ok\":null}",
+            "#31 bob integrity_violation failure target=b103d9cf.. {\"aead_tag_ok\":false,\"blob_present\":true,\"ciphertext_sha256_ok\":false,\"plaintext_sha256_ok\":null}"
+          ]
+        }
+      ],
+      "limitations": [
+        "Detection, not prevention: a tampered or deleted blob is a denial of service for that document. Mitigation: versioned, immutable backups / object-lock storage so a known-good ciphertext can be restored. An attacker who can roll BOTH the DB row and blob back to an older consistent state (rollback attack) is only detectable by comparing with the audit log / external anchor of version numbers."
+      ],
+      "passed": true
+    },
+    {
+      "number": 5,
+      "title": "Privilege misuse",
+      "threat": "Users attempt operations beyond their assigned document role or system role; admin attempts to read a user's private document.",
+      "asset": "Integrity of documents/ACLs, confidentiality against privileged insiders",
+      "steps": [
+        {
+          "step": "VIEWER bob -> upload new content",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (viewer) does not permit 'update'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "VIEWER bob -> rename",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (viewer) does not permit 'rename'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "VIEWER bob -> delete",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (viewer) does not permit 'delete'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "VIEWER bob -> share with eve",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (viewer) does not permit 'share'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "VIEWER bob -> list ACL",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (viewer) does not permit 'list_shares'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "VIEWER bob -> revoke own access/others",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (viewer) does not permit 'revoke'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "EDITOR bob -> update content (positive control)",
+          "expected": "HTTP 200",
+          "actual": "HTTP 200 {\"blob_sha256\": \"77f1733363d4b5bc0de7875ef1fcdb99835aea2b9a946130672aa4b295237f3c\", \"dek_version\": 2, \"ok\": tr",
+          "result": "PASS"
+        },
+        {
+          "step": "EDITOR bob -> delete",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (editor) does not permit 'delete'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "EDITOR bob -> share with eve",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Your role (editor) does not permit 'share'\"",
+          "result": "PASS"
+        },
+        {
+          "step": "cross-site style request without CSRF token",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"CSRF token missing or invalid\"",
+          "result": "PASS"
+        },
+        {
+          "step": "USER eve -> /api/admin/users",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Insufficient role\"",
+          "result": "PASS"
+        },
+        {
+          "step": "USER eve -> /api/admin/audit",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Insufficient role\"",
+          "result": "PASS"
+        },
+        {
+          "step": "USER eve -> /api/admin/audit/verify",
+          "expected": "HTTP 403",
+          "actual": "HTTP 403 \"Insufficient role\"",
+          "result": "PASS"
+        },
+        {
+          "step": "register with injected role=admin (mass assignment)",
+          "expected": "account created with role=user",
+          "actual": "HTTP 201 {\"id\": \"79c791dc-f8b1-436d-9231-2a0e95189e79\", \"role\": \"user\", \"username\": \"mallory\"}",
+          "result": "PASS"
+        },
+        {
+          "step": "ADMIN lists documents",
+          "expected": "admin sees none of the users' documents",
+          "actual": "owned=0 shared=0",
+          "result": "PASS"
+        },
+        {
+          "step": "ADMIN -> metadata of alice's private doc",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "ADMIN -> download of alice's private doc",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "ADMIN inventory endpoint exposes no filenames/content",
+          "expected": "no 'filename' field",
+          "actual": "fields=['ciphertext_sha256', 'ciphertext_size', 'created_at', 'dek_version', 'id', 'owner', 'principals', 'updated_at', 'version']",
+          "result": "PASS"
+        },
+        {
+          "step": "rogue DB insert gives admin an ACL row -> download",
+          "expected": "HTTP 403 (no wrapped DEK = no key)",
+          "actual": "HTTP 403 \"No key material available for this user\"",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "audit log",
+          "lines": [
+            "#53 admin access_denied denied target=763ffc38.. {\"attempted\":\"download\",\"reason\":\"no_acl_entry\"}",
+            "#52 admin access_denied denied target=763ffc38.. {\"attempted\":\"read\",\"reason\":\"no_acl_entry\"}",
+            "#50 eve access_denied denied target=/api/adm.. {\"reason\":\"role_required\",\"required\":[\"admin\"]}",
+            "#49 eve access_denied denied target=/api/adm.. {\"reason\":\"role_required\",\"required\":[\"admin\"]}",
+            "#48 eve access_denied denied target=/api/adm.. {\"reason\":\"role_required\",\"required\":[\"admin\"]}",
+            "#46 bob access_denied denied target=706315c0.. {\"attempted\":\"share\",\"reason\":\"insufficient_document_role\",\"role\":\"editor\"}",
+            "#54 admin decrypt_failed failure target=763ffc38.. {\"reason\":\"no_wrapped_key_for_user\"}"
+          ]
+        }
+      ],
+      "limitations": [
+        "A fully compromised RUNNING server (attacker with code execution) sees plaintext and session-unwrapped private keys of users who are logged in. Mitigation: client-side (end-to-end) encryption, HSM-backed keys, short session lifetime."
+      ],
+      "passed": true
+    },
+    {
+      "number": 6,
+      "title": "Permission revocation",
+      "threat": "User keeps trying to access a document after the owner revoked (or the grant expired); a malicious insider retained old key material.",
+      "asset": "Confidentiality of Q4_Financial_Report.txt after revocation",
+      "steps": [
+        {
+          "step": "bob downloads while authorised (saves a local copy)",
+          "expected": "HTTP 200",
+          "actual": "HTTP 200 (106 bytes saved locally)",
+          "result": "PASS"
+        },
+        {
+          "step": "alice revokes bob",
+          "expected": "HTTP 200, dek_rotated=true",
+          "actual": "HTTP 200 {\"dek_rotated\": true, \"new_dek_version\": 2, \"ok\": true, \"revoked\": \"bob\"}",
+          "result": "PASS"
+        },
+        {
+          "step": "bob (same, still-valid session) -> metadata after revocation",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "bob (same, still-valid session) -> download after revocation",
+          "expected": "HTTP 404",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "document removed from bob's 'Shared with me'",
+          "expected": "not listed",
+          "actual": "listed=False",
+          "result": "PASS"
+        },
+        {
+          "step": "insider uses RETAINED old DEK on the new ciphertext",
+          "expected": "decryption fails (key rotated)",
+          "actual": "decrypted=False",
+          "result": "PASS"
+        },
+        {
+          "step": "insider decrypts his OWN stolen copy of the OLD blob",
+          "expected": "succeeds - inherent limitation",
+          "actual": "decrypted=True",
+          "result": "PASS"
+        },
+        {
+          "step": "bob's previously downloaded local copy",
+          "expected": "still readable - inherent limitation",
+          "actual": "contains plaintext=True",
+          "result": "PASS"
+        },
+        {
+          "step": "alice grants eve viewer access expiring in 3 s",
+          "expected": "HTTP 201",
+          "actual": "HTTP 201 {\"expires_at\": 1795949940.837825, \"grantee\": \"eve\", \"ok\": true, \"role\": \"viewer\"}",
+          "result": "PASS"
+        },
+        {
+          "step": "eve downloads within the window",
+          "expected": "HTTP 200",
+          "actual": "HTTP 200",
+          "result": "PASS"
+        },
+        {
+          "step": "eve downloads after expiry",
+          "expected": "HTTP 404 + grant purged",
+          "actual": "HTTP 404 \"Document not found\"",
+          "result": "PASS"
+        },
+        {
+          "step": "expiry flags DEK for rotation; owner's next access rotates it",
+          "expected": "needs_rotation 1 -> 0",
+          "actual": "1 -> 0",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "DB state",
+          "lines": [
+            "dek_version 1 -> 2",
+            "blob 1008a75b.. -> 1f5782e8.. (old blob deleted)",
+            "wrapped DEK rows for bob: 0"
+          ]
+        },
+        {
+          "label": "audit log",
+          "lines": [
+            "#56 alice share_revoke success target=b103d9cf.. {\"previous_role\":\"viewer\",\"revoked_user\":\"bob\",\"revoked_user_id\":\"bfaa717c-cf66-4fb3-8a08-a5c1e75724f9\"}",
+            "#62 eve share_expired success target=b103d9cf.. {\"grantee_id\":\"462f0391-fab0-4c2c-b2dd-70e102800dea\"}",
+            "#64 alice key_rotation success target=b103d9cf.. {\"new_dek_version\":3,\"reason\":\"pending_after_expiry\",\"recipients\":1}",
+            "#57 alice key_rotation success target=b103d9cf.. {\"new_dek_version\":2,\"reason\":\"revocation\",\"recipients\":1}"
+          ]
+        }
+      ],
+      "limitations": [
+        "Revocation cannot recall data already downloaded or copied (the 'analog hole'). Expiry is enforced on the next request; cryptographic rotation after an expiry is deferred until the owner is online (the server holds no key to do it alone)."
+      ],
+      "passed": true
+    },
+    {
+      "number": 7,
+      "title": "Audit tampering",
+      "threat": "Insider/attacker with database access alters or deletes audit records to hide activity (e.g. eve's denied access attempts).",
+      "asset": "Integrity and completeness of the audit trail",
+      "steps": [
+        {
+          "step": "baseline chain verification",
+          "expected": "valid=true",
+          "actual": "{\"valid\": true, \"total_entries\": 65, \"anchor\": \"ok\"}",
+          "result": "PASS"
+        },
+        {
+          "step": "7a UPDATE audit_log ... (normal connection)",
+          "expected": "blocked by append-only trigger",
+          "actual": "sqlite3 error: audit_log is append-only",
+          "result": "PASS"
+        },
+        {
+          "step": "7a DELETE FROM audit_log ... (normal connection)",
+          "expected": "blocked by append-only trigger",
+          "actual": "sqlite3 error: audit_log is append-only",
+          "result": "PASS"
+        },
+        {
+          "step": "7b attacker drops triggers, flips outcome denied->success",
+          "expected": "valid=false, detects ROW_MODIFIED",
+          "actual": "valid=False issues=['ROW_MODIFIED'] first@seq 15",
+          "result": "PASS"
+        },
+        {
+          "step": "7c attacker deletes eve's row from the middle of the log",
+          "expected": "valid=false, detects SEQUENCE_GAP",
+          "actual": "valid=False issues=['BROKEN_LINK', 'SEQUENCE_GAP'] first@seq 16",
+          "result": "PASS"
+        },
+        {
+          "step": "7d attacker deletes the 3 most recent rows (tail truncation)",
+          "expected": "valid=false, detects TRUNCATION",
+          "actual": "valid=False issues=['TRUNCATION'] first@seq 63",
+          "result": "PASS"
+        },
+        {
+          "step": "7e attacker edits a row AND recomputes the whole chain",
+          "expected": "valid=false, detects CHAIN_RECOMPUTED",
+          "actual": "valid=False issues=['CHAIN_RECOMPUTED'] first@seq 66",
+          "result": "PASS"
+        },
+        {
+          "step": "7f ...and also rewrites the anchor file (no HMAC key)",
+          "expected": "valid=false, detects ANCHOR_FORGED",
+          "actual": "valid=False issues=['ANCHOR_FORGED'] first@seq 66",
+          "result": "PASS"
+        },
+        {
+          "step": "after restoring from snapshot",
+          "expected": "valid=true",
+          "actual": "valid=True",
+          "result": "PASS"
+        },
+        {
+          "step": "audit log contains no passwords, tokens or document content",
+          "expected": "0 secrets found",
+          "actual": "0 found []",
+          "result": "PASS"
+        }
+      ],
+      "evidence": [
+        {
+          "label": "target row",
+          "lines": [
+            "{'seq': 15, 'outcome': 'denied', 'actor_username': 'eve', 'action': 'access_denied'}"
+          ]
+        },
+        {
+          "label": "verifier output - 7b attacker drops triggers, flips outcom",
+          "lines": [
+            "{\"detail\": \"stored current_hash does not match recomputed hash (row content altered)\", \"seq\": 15, \"type\": \"ROW_MODIFIED\"}"
+          ]
+        },
+        {
+          "label": "verifier output - 7c attacker deletes eve's row from the m",
+          "lines": [
+            "{\"detail\": \"expected seq 15, found 16 (1 row(s) deleted)\", \"seq\": 16, \"type\": \"SEQUENCE_GAP\"}",
+            "{\"detail\": \"previous_hash does not match hash of preceding row\", \"seq\": 16, \"type\": \"BROKEN_LINK\"}"
+          ]
+        },
+        {
+          "label": "verifier output - 7d attacker deletes the 3 most recent ro",
+          "lines": [
+            "{\"detail\": \"anchor records 66 entries but log ends at 63 (tail rows deleted)\", \"seq\": 63, \"type\": \"TRUNCATION\"}"
+          ]
+        },
+        {
+          "label": "verifier output - 7e attacker edits a row AND recomputes t",
+          "lines": [
+            "{\"detail\": \"hash at anchored position differs from the sealed anchor - chain was rewritten/recomputed\", \"seq\": 66, \"type\": \"CHAIN_RECOMPUTED\"}"
+          ]
+        },
+        {
+          "label": "verifier output - 7f ...and also rewrites the anchor file ",
+          "lines": [
+            "{\"detail\": \"anchor HMAC invalid - anchor file was tampered with\", \"seq\": 66, \"type\": \"ANCHOR_FORGED\"}"
+          ]
+        }
+      ],
+      "limitations": [
+        "An attacker who controls the whole server (DB + anchor file + HMAC key) can still rewrite history undetectably. Mitigation: stream the chain head to an external append-only / WORM store or remote syslog/SIEM the server cannot modify, or periodically publish signed checkpoints (RFC 6962-style transparency log)."
+      ],
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Deliberately minimal dependency set (smaller supply-chain attack surface).
+Flask>=3.0,<4
+cryptography>=44.0      # OpenSSL-backed; provides AES-GCM, RSA-OAEP, Argon2id (>=44)
+PyJWT>=2.8,<3
+gunicorn>=22.0          # production WSGI server (Docker image)

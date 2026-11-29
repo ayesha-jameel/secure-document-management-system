@@ -1,0 +1,10 @@
+flowchart TB
+  PW["User password"] -->|"Argon2id (salt_pk, 64 MiB, t=3, p=4)"| KEK["KEK_pw (256-bit)"]
+  PW -->|"Argon2id (separate salt)"| VER["Password verifier<br/>(PHC string in users table)"]
+  KEK -->|"AES-256-GCM wrap"| PRIV["User RSA-3072 private key<br/>(stored encrypted)"]
+  PRIV -->|"on login: re-wrap under random session key<br/>(session key only in HttpOnly cookie)"| SESS["Session copy of private key"]
+  PUB["User RSA-3072 public key"] -->|"RSA-OAEP-SHA256 wrap<br/>(one per authorised user)"| WD["wrapped_dek rows"]
+  WD -->|"unwrap with private key"| DEK["Document DEK (256-bit, random,<br/>new per version / rotation)"]
+  DEK -->|"AES-256-GCM, AAD = doc id + version + purpose"| BLOB["Ciphertext blob (UUID.bin)"]
+  DEK -->|"AES-256-GCM"| META["Encrypted metadata<br/>(filename, type, size, SHA-256 of plaintext)"]
+  BLOB -->|"SHA-256"| H["ciphertext_sha256 in DB"]
